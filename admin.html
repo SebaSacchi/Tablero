@@ -268,6 +268,7 @@
 </head>
 <body>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="afiches-diarios.js"></script>
   <script src="admin-auth.js"></script>
   <h1>ADMINISTRACIÓN DEL TABLERO</h1>
 
@@ -284,8 +285,15 @@
   <!-- GENERAL: Publicidades + Feriados                                      -->
   <!-- ===================================================================== -->
   <section class="tab-panel active" data-tab="general">
+    <h2 class="seccion">AFICHES AUTOMÁTICOS DEL DÍA</h2>
+    <label>En Chrome o Edge, vinculá la carpeta principal «Favoritos y Oraculos». Dejá el panel abierto. Cada 5 minutos busca la subcarpeta de hoy (por ejemplo, 18-12-2026 VIERNES) y toma la imagen más reciente de cada tipo, aunque cambien los números del nombre. Los afiches no ocupan ninguno de los 10 espacios laterales.</label>
+    <label><input type="checkbox" id="incluir-mandrakazo"> Incluir MANDRAKAZO además de LOS_TRES y FAVORITOS</label>
+    <button type="button" class="btn-guardar" id="conectar-afiches">VINCULAR CARPETA</button>
+    <button type="button" id="detener-afiches" hidden>Desvincular carpeta</button>
+    <div class="estado" id="estado-afiches" role="status"></div>
+
     <h2 class="seccion">PROMO LATERAL POR DÍA (opcional)</h2>
-    <label style="margin-bottom:8px;">Dejá cargadas de antemano láminas distintas para cada día de la semana (5 espacios por día, por ejemplo efemérides): el tablero cambia solo a las 00hs, sin que tengas que tocar nada. Estas láminas se suman a la "Promo Lateral genérica" de abajo, no la reemplazan: rotan juntas.</label>
+    <label style="margin-bottom:8px;">Dejá cargadas de antemano láminas distintas para cada día de la semana (10 espacios por día, por ejemplo efemérides): el tablero cambia solo a las 00hs, sin que tengas que tocar nada. Estas láminas se suman a la "Promo Lateral genérica" de abajo, no la reemplazan: rotan juntas.</label>
     <div id="seccion-lat-dias"></div>
 
     <h2 class="seccion">PROMO LATERAL GENÉRICA (panel derecho en sorteos)</h2>
@@ -570,7 +578,7 @@
     const PUB_FILES = ["img1.jpg", "img2.jpg", "pub3.jpg"];
     const LAT_FILES = ["img3.jpg", "lat2.jpg", "lat3.jpg", "lat4.jpg", "lat5.jpg", "lat6.jpg", "lat7.jpg", "lat8.jpg", "lat9.jpg", "lat10.jpg"];
 
-    // Promo lateral por día (ver misma lógica en app.js): 5 espacios por día,
+    // Promo lateral por día (ver misma lógica en app.js): 10 espacios por día,
     // lunes a sábado. Si un día se deja vacío, el tablero muestra LAT_FILES.
     const LAT_DIAS = [
       { codigo: "lu", nombre: "LUNES" },
@@ -580,7 +588,7 @@
       { codigo: "vi", nombre: "VIERNES" },
       { codigo: "sa", nombre: "SÁBADO" }
     ];
-    const LAT_SLOTS_POR_DIA = 5;
+    const LAT_SLOTS_POR_DIA = 10;
 
     // Anuncio pantalla completa: cubre toda la pantalla (hasta 4K), se permite mas resolucion.
     const PUB_MAX_DIM = 2560;
@@ -629,8 +637,8 @@
       return new Promise(resolve => canvas.toBlob(resolve, "image/png"));
     }
 
-    async function actualizarVersionMedia(name) {
-      const version = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    async function actualizarVersionMedia(name, versionDiaria) {
+      const version = versionDiaria || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const res = await fetch(`${SUPABASE_URL}/rest/v1/config_tablero?on_conflict=clave`, {
         method: "POST",
         headers: await obtenerHeadersEscrituraAdmin(),
@@ -877,7 +885,7 @@
         !inputsLat.some(({ fileInput }) => fileInput.files[0]);
     }
 
-    async function uploadFile(file, name) {
+    async function uploadFile(file, name, versionDiaria) {
       const res = await fetch(
         `${SUPABASE_URL}/storage/v1/object/media/${name}`,
         {
@@ -896,8 +904,14 @@
         const txt = await res.text();
         throw new Error(txt);
       }
-      await actualizarVersionMedia(name);
+      await actualizarVersionMedia(name, versionDiaria);
     }
+
+    iniciarAfiches(async (archivo, destino, version) => {
+      await obtenerHeadersEscrituraAdmin();
+      const imagen = await comprimirImagen(archivo, LAT_MAX_DIM, LAT_CALIDAD);
+      await uploadFile(imagen, destino, version);
+    });
 
     btnSubir.addEventListener("click", async () => {
       btnSubir.disabled = true;

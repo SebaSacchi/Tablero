@@ -172,13 +172,13 @@ const ANUNCIO_FULL_FILES = ["img1.jpg", "img2.jpg", "pub3.jpg"];
 const TELEKINO_FILE = "telekino.jpg";
 const LAT_FILES = ["img3.jpg", "lat2.jpg", "lat3.jpg", "lat4.jpg", "lat5.jpg", "lat6.jpg", "lat7.jpg", "lat8.jpg", "lat9.jpg", "lat10.jpg"];
 
-// Promo lateral por día (lunes a sábado, 5 espacios cada uno): permite dejar
+// Promo lateral por día (lunes a sábado, 10 espacios cada uno): permite dejar
 // cargada de antemano una lámina distinta para cada día de la semana (p.ej.
 // efemérides), que se muestra sin tocar nada. Domingo no tiene set propio
 // (no hay sorteos). Estas láminas del día se SUMAN a LAT_FILES (arriba, la
 // promo genérica que se sube a diario) en vez de reemplazarla: ambos sets
 // rotan juntos en la misma promo lateral.
-const LAT_SLOTS_POR_DIA = 5;
+const LAT_SLOTS_POR_DIA = 10;
 const LAT_DIAS_CODIGO = { 1: "lu", 2: "ma", 3: "mi", 4: "ju", 5: "vi", 6: "sa" };
 
 function latFilesDelDia(dia) {
@@ -194,6 +194,7 @@ let anuncioFullActivo = false;
 
 let latImagesCargadas = [];
 let latImagesCargadasDia = null;
+let fechaLat = null;
 let latIndex = 0;
 let latInterval = null;
 let latEndedVideo = null;
@@ -306,23 +307,60 @@ function resolverArchivosLat(archivos) {
   })).then(resultados => resultados.filter(Boolean));
 }
 
+function reiniciarLateral() {
+  limpiarLatInterval();
+  latSlotActivoIdx = latIndex = 0;
+  const panel = document.querySelector(".promo-lateral");
+  if (panel) {
+    panel.innerHTML = promoLateralHTML();
+    delete panel.dataset.latSlots;
+    iniciarLatRotacion();
+  }
+}
+
+let vencimientoLat;
+function programarCambioDia(fecha) {
+  clearTimeout(vencimientoLat);
+  const [d, m, a] = fecha.split("-").map(Number);
+  const medianoche = Date.UTC(a, m - 1, d + 1, 3);
+  vencimientoLat = setTimeout(() => {
+    if (fecha === fechaAfiches()) return programarCambioDia(fecha);
+    latImagesCargadas = [];
+    fechaLat = null;
+    mediaVersionesTiempo = latCacheTiempo = 0;
+    reiniciarLateral();
+    cargarLatImages();
+  }, Math.max(0, medianoche - Date.now()));
+}
+
 async function cargarLatImages() {
   await cargarMediaVersiones();
-  const diaActual = new Date().getDay();
-  if (latImagesCargadas.length > 0 && latImagesCargadasDia === diaActual && (Date.now() - latCacheTiempo) < 300000) {
+  const fecha = fechaAfiches();
+  const [d, m, a] = fecha.split("-").map(Number);
+  const diaActual = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
+  if (fechaLat === fecha && latImagesCargadas.length > 0 && latImagesCargadasDia === diaActual && (Date.now() - latCacheTiempo) < 300000) {
     return latImagesCargadas;
   }
 
   await cargarLatVideoBases();
   const archivosDelDia = latFilesDelDia(diaActual);
-  const resultadosDia = archivosDelDia ? await resolverArchivosLat(archivosDelDia) : [];
+  const diarios = archivosAfiches(fecha, mediaVersiones);
+  const resultadosDia = await resolverArchivosLat([...diarios, ...(archivosDelDia || [])]);
   const resultadosGenericos = await resolverArchivosLat(LAT_FILES);
 
-  latImagesCargadas = [...resultadosDia, ...resultadosGenericos];
+  if (fecha !== fechaAfiches()) return cargarLatImages();
+  const siguientes = [...resultadosDia, ...resultadosGenericos];
+  const cambio = fechaLat !== fecha || JSON.stringify(siguientes) !== JSON.stringify(latImagesCargadas);
+  latImagesCargadas = siguientes;
   latImagesCargadasDia = diaActual;
+  fechaLat = fecha;
   latCacheTiempo = Date.now();
   if (latImagesCargadas.length === 0) latIndex = 0;
   else latIndex = latIndex % latImagesCargadas.length;
+  if (cambio) {
+    programarCambioDia(fecha);
+    reiniciarLateral();
+  }
   return latImagesCargadas;
 }
 

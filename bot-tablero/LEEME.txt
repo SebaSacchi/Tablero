@@ -1,0 +1,29 @@
+﻿Publicador de afiches para Windows
+
+1. Descomprimí el ZIP en la PC del bot. Requiere Python y Pillow, que el bot ya usa.
+2. Una vez actualizado el tablero web, desvinculá la carpeta del panel si estaba vinculada para evitar dos procesos de carga.
+3. Abrí INICIAR_TABLERO.bat e ingresá el correo y la clave del administrador del tablero. No uses datos de Telegram.
+4. Dejá la ventana abierta. Al reiniciar la PC, volvé a abrirla e iniciá sesión. Ctrl+C detiene el publicador.
+
+Cada 30 segundos revisa la carpeta de hoy en OneDrive/002 SISTEMA/Favoritos y Oraculos y publica LOS_TRES y MANDRAKAZO. La casilla del navegador solo afecta al cargador del navegador. El tablero puede tardar unos minutos en refrescarse.
+La clave no se guarda en disco. Si se revoca la sesión, reiniciá el publicador. Al arrancar vuelve a subir los afiches del día.
+
+EFEMÉRIDES Y NUMERAZO
+
+El publicador verifica las carpetas al iniciar y cada cambio de fecha argentina. Desde el 25 completa también el mes siguiente. Si la PC estaba apagada, recupera las carpetas al iniciar. No mueve ni reemplaza archivos locales.
+Para que la preparación también funcione sin sesión del tablero, Registrar-Calendario.ps1 registra una tarea de Windows a las 09:00 locales. Es opcional y requiere una instalación explícita. No cambia el arranque del bot ni el del publicador.
+
+Ejemplo de ubicación bajo Favoritos y Oraculos
+19-12-2026 SÁBADO\Afiches diarios\Para tablero\
+  SABADO_19-12-2026_ALEXIS_SANCHEZ.jpg
+  SABADO_19-12-2026_KARIM_BENZEMA.jpg
+  SABADO_19-12-2026_LUIS_LANDRISCINA.jpg
+  SABADO_19-12-2026_NUMERAZO_COLOR.jpg
+
+Usá los nombres actuales DÍA_DD-MM-AAAA_TEMA.jpg con palabras separadas por guion bajo. También se admite NUMERAZO_COLOR_AAAA-MM-DD.jpg. Solo se leen archivos directos de Para tablero. No se recorren subcarpetas. Se toman hasta tres efemérides y un Numerazo, por orden de nombre, omitiendo contenido duplicado. Dejá solo aprobados. Los filtros de nombre y color no identifican un borrador a color con nombre final.
+Reemplazá el JPG con el mismo nombre para corregirlo. Retiralo para quitarlo. El publicador reintenta cada 30 segundos y el tablero consulta versiones cada cinco minutos. A medianoche retira los afiches vencidos aunque no haya conexión. No se generan diseños ni se aprueban archivos.
+
+Registro de rechazos
+%LOCALAPPDATA%\TableroAgencia\afiches.log
+La fecha del nombre, la carpeta y el día vigente en Argentina deben coincidir. Ejemplo válido para el 16 de diciembre de 2026: 16-12-2026 MIÉRCOLES\Afiches diarios\Para tablero\NUMERAZO_COLOR_2026-12-16.jpg
+El publicador revisa únicamente la carpeta vigente. Registra fechas incorrectas, formatos rechazados e imágenes sin color. El mismo aviso se registra como máximo una vez por hora durante la sesión. Conserva hasta tres archivos históricos de 1 MB.
