@@ -196,6 +196,11 @@
       background: rgba(0,0,0,0.3);
     }
     .preview.visible { display: block; }
+    #cargas-afiches {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
+    }
     input[type="file"].oculto { display: none; }
     .btn-elegir {
       display: block;
@@ -286,6 +291,9 @@
   <!-- ===================================================================== -->
   <section class="tab-panel active" data-tab="general">
     <h2 class="seccion">AFICHES AUTOMÁTICOS DEL DÍA</h2>
+    <div id="resumen-afiches" class="estado" role="status"></div>
+    <div id="cargas-afiches"></div>
+    <p>Si usás el publicador de Windows, las cargas aparecen acá automáticamente. Solo vinculá la carpeta si querés subir desde el navegador.</p>
     <label>En Chrome o Edge, vinculá la carpeta principal «Favoritos y Oraculos». Dejá el panel abierto. Cada 5 minutos busca la subcarpeta de hoy (por ejemplo, 18-12-2026 VIERNES) y toma la imagen más reciente de cada tipo, aunque cambien los números del nombre. Los afiches no ocupan ninguno de los 10 espacios laterales.</label>
     <label><input type="checkbox" id="incluir-mandrakazo"> Incluir MANDRAKAZO además de LOS_TRES y FAVORITOS</label>
     <button type="button" class="btn-guardar" id="conectar-afiches">VINCULAR CARPETA</button>
@@ -907,10 +915,88 @@
       await actualizarVersionMedia(name, versionDiaria);
     }
 
+    const resumenAfiches = document.getElementById("resumen-afiches");
+    const cargasAfiches = document.getElementById("cargas-afiches");
+    const titulosAfiches = {
+      los_tres: "Los Tres", favoritos: "Favoritos", mandrakazo: "Mandrakazo",
+      efemerides_1: "Efemérides 1", efemerides_2: "Efemérides 2",
+      efemerides_3: "Efemérides 3", numerazo: "Numerazo"
+    };
+    let consultaAfiches;
+    async function mostrarCargasAfiches() {
+      consultaAfiches?.abort();
+      const consulta = consultaAfiches = new AbortController();
+      const fecha = fechaAfiches();
+      if (cargasAfiches.dataset.fecha !== fecha) {
+        delete cargasAfiches.dataset.firma;
+        cargasAfiches.replaceChildren();
+        resumenAfiches.textContent = "Consultando cargas de hoy…";
+      }
+      try {
+        const prefijo = "media_version_";
+        const params = new URLSearchParams({
+          select: "clave,valor,actualizado_en", clave: "like.media_version_diario_*"
+        });
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/config_tablero?${params}`, {
+          headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+          signal: consulta.signal, cache: "no-store"
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        const filas = await res.json();
+        if (consulta.signal.aborted) return;
+        if (fecha !== fechaAfiches()) return mostrarCargasAfiches();
+        const versiones = {}, horas = {};
+        for (const fila of filas) {
+          const nombre = fila.clave.slice(prefijo.length);
+          versiones[nombre] = fila.valor;
+          horas[nombre] = fila.actualizado_en;
+        }
+        const nombres = archivosAfiches(fecha, versiones);
+        resumenAfiches.textContent = fecha + " · " + (nombres.length === 1
+          ? "1 afiche publicado" : nombres.length + " afiches publicados");
+        cargasAfiches.dataset.fecha = fecha;
+        const firma = JSON.stringify(nombres.map(n => [n, versiones[n], horas[n]]));
+        if (cargasAfiches.dataset.firma === firma && !cargasAfiches.querySelector(".fallo")) return;
+        cargasAfiches.replaceChildren(...nombres.map(nombre => {
+          const tipo = nombre.slice(7, -4);
+          const tarjeta = document.createElement("div");
+          tarjeta.className = "card card-pub";
+          const titulo = document.createElement("h3");
+          titulo.textContent = titulosAfiches[tipo] || tipo;
+          const enlace = document.createElement("a");
+          enlace.target = "_blank";
+          enlace.rel = "noopener";
+          enlace.href = `${SUPABASE_URL}/storage/v1/object/public/media/${nombre}?v=${encodeURIComponent(versiones[nombre])}`;
+          const imagen = new Image();
+          imagen.className = "preview visible";
+          imagen.alt = titulo.textContent;
+          imagen.onerror = () => {
+            enlace.className = "fallo";
+            enlace.textContent = "Vista previa no disponible";
+          };
+          enlace.append(imagen);
+          imagen.src = enlace.href;
+          const hora = document.createElement("small");
+          hora.textContent = horas[nombre] ? new Date(horas[nombre]).toLocaleTimeString("es-AR", {
+            timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+          }) + " h" : "";
+          tarjeta.append(titulo, enlace, hora);
+          return tarjeta;
+        }));
+        cargasAfiches.dataset.firma = firma;
+      } catch (error) {
+        if (!consulta.signal.aborted) resumenAfiches.textContent = "No se pudieron actualizar las cargas. Se reintentará en un minuto.";
+      }
+    }
+    mostrarCargasAfiches();
+    setInterval(() => { if (!document.hidden) mostrarCargasAfiches(); }, 60000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) mostrarCargasAfiches(); });
+
     iniciarAfiches(async (archivo, destino, version) => {
       await obtenerHeadersEscrituraAdmin();
       const imagen = await comprimirImagen(archivo, LAT_MAX_DIM, LAT_CALIDAD);
       await uploadFile(imagen, destino, version);
+      mostrarCargasAfiches();
     });
 
     btnSubir.addEventListener("click", async () => {
