@@ -1,0 +1,205 @@
+﻿<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101826">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="assets/logo-izq.png">
+<link rel="icon" href="assets/logo-izq.png">
+<title>Carga rápida</title>
+<style>
+*{box-sizing:border-box}body{background:#101826;color:white;font:16px system-ui;margin:auto;padding:20px;max-width:620px}
+header,section{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:24px}a,summary{color:#9bdcff}p,details{font-size:14px;color:#c2cede}
+select,button,main label{display:block;border:none;border-radius:12px;background:#253753;color:white;padding:14px;font:600 16px system-ui;text-align:center;cursor:pointer}
+select,main label,#send{width:100%;margin:10px 0}#send{background:#ffdc49;color:#101826}
+button:disabled,main:has(input:disabled) label{opacity:.5}
+#grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:18px 0}
+article{background:#1c293e;border-radius:14px;padding:10px;text-align:center;min-width:0}
+article img,video{width:100%;height:180px;object-fit:contain;display:block;margin:8px auto}
+article button{width:100%;color:#ffb5af}#status{color:#90edcd;overflow-wrap:anywhere}
+#selection{display:flex;gap:6px;overflow:auto}#selection img,#selection video{width:72px;height:90px;object-fit:cover;border-radius:8px;flex:none;margin:0}
+details{margin:18px 0;line-height:1.6}
+</style>
+<header><h1>Carga rápida</h1><a href="admin.html">Administrador</a></header>
+<main hidden>
+<select id="day" aria-label="Día de publicación">
+<option value="lu">Lunes</option><option value="ma">Martes</option><option value="mi">Miércoles</option>
+<option value="ju">Jueves</option><option value="vi">Viernes</option><option value="sa">Sábado</option>
+</select>
+<p>Se repite cada semana hasta que borres la carga. Los afiches automáticos van aparte.</p>
+<section><strong id="count"></strong><button id="refresh" aria-label="Actualizar espacios">Actualizar</button></section>
+<label for="files">＋ Elegir fotos o videos MP4</label>
+<input hidden multiple type="file" id="files" accept="image/*,video/mp4">
+<div id="selection"></div>
+<button id="send" disabled>Publicar</button>
+<div role="status" id="status"></div>
+<details><summary>Agregar al inicio del celular</summary>En iPhone, abrí esta página en Safari y tocá Compartir → Agregar a inicio. En Android, abrí el menú ⋮ de Chrome y elegí Agregar a la pantalla principal.</details>
+<div id="grid"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="admin-auth.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const day=$('day'),files=$('files'),send=$('send'),statusBox=$('status');
+const base='https://ldjwkwfkiqqfypftdeqa.supabase.co';
+const storage=base+'/storage/v1/object/', config=base+'/rest/v1/config_tablero';
+let slots=[],pending=[],busy=false,urls=[];
+const media=name=>storage+'public/media/'+name+'?v='+Date.now();
+async function check(response){
+  if(!response.ok) throw Error('Error del servidor ('+response.status+'). Actualizá los espacios.');
+  return response;
+}
+async function videos(){
+  const headers=await obtenerHeadersEscrituraAdmin();
+  const res=await check(await fetch(config+'?select=valor&clave=eq.lat_videos',{headers,cache:'no-store'}));
+  const rows=await res.json();
+  return new Set((rows[0]?.valor||'').split(',').map(x=>x.trim()).filter(Boolean));
+}
+async function inspect(key,list){
+  if(list.has(key)) return {key,src:media(key+'.mp4'),video:true};
+  const res=await fetch(media(key+'.jpg'),{cache:'no-store'});
+  if([400,404].includes(res.status)){
+    const error=await res.json();
+    if(error.error==='not_found'||error.message==='Object not found') return {key,missing:true};
+  }
+  await check(res);
+  const blob=await res.blob();
+  const img=new Image();
+  img.src=URL.createObjectURL(blob);
+  try{
+    await img.decode();
+    if(img.naturalWidth===1 && img.naturalHeight===1) return {key};
+    return {key,src:res.url,etag:res.headers.get('etag'),size:blob.size};
+  }finally{URL.revokeObjectURL(img.src)}
+}
+const free=()=>slots.filter(s=>!s.src);
+function controls(){
+  day.disabled=$('refresh').disabled=busy;
+  files.disabled=busy||!free().length;
+  send.disabled=busy||!pending.length||pending.length>free().length;
+  send.textContent=pending.length?'Publicar ('+pending.length+')':'Publicar';
+  $('count').textContent=slots.length?free().length+' de 10 libres':'Consultando…';
+  $('grid').inert=busy;
+}
+function preview(src,video){
+  const el=document.createElement(video?'video':'img');
+  if(video){el.controls=true;el.playsInline=true;el.preload='metadata'}
+  el.src=src;
+  return el;
+}
+function selection(){
+  urls.forEach(url=>URL.revokeObjectURL(url));
+  urls=pending.map(file=>URL.createObjectURL(file));
+  $('selection').replaceChildren(...pending.map((f,i)=>preview(urls[i],f.type.startsWith('video/'))));
+  controls();
+}
+async function load(){
+  slots=[];
+  $('grid').replaceChildren();
+  controls();
+  const list=await videos();
+  slots=await Promise.all(Array.from({length:10},(_,i)=>inspect('lat_'+day.value+'_'+(i+1),list)));
+  slots.forEach((slot,i)=>{
+    const card=document.createElement('article');
+    card.textContent='Espacio '+(i+1)+(slot.src?'':' · Libre');
+    if(slot.src){
+      const del=document.createElement('button');
+      del.textContent='Eliminar';
+      del.onclick=()=>{
+        if(confirm('¿Eliminar el espacio '+(i+1)+' del '+day.selectedOptions[0].text+'?'))
+          run(async()=>{
+            const current=await inspect(slot.key,await videos());
+            if(!current.src||!!current.video!==!!slot.video||current.etag!==slot.etag||current.size!==slot.size)
+              throw Error('El espacio cambió. Actualizá antes de borrar.');
+            await save(slot.key,await encode(document.createElement('canvas'),true),false,true);
+            await load();
+            statusBox.textContent='Carga eliminada.';
+          });
+      };
+      card.append(preview(slot.src,slot.video),del);
+    }
+    $('grid').append(card);
+  });
+}
+async function run(action){
+  if(busy)return;
+  busy=true;controls();statusBox.textContent='';
+  try{await action()}catch(e){statusBox.textContent=e.message}
+  finally{busy=false;controls()}
+}
+function encode(canvas,empty=false){
+  if(empty)canvas.width=canvas.height=1;
+  return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('No se pudo convertir la imagen.')),empty?'image/png':'image/jpeg',.8));
+}
+async function prepare(file){
+  if(file.type==='video/mp4')return file;
+  if(!file.type.startsWith('image/'))throw Error('Elegí fotos o videos MP4.');
+  const img=new Image();
+  img.src=URL.createObjectURL(file);
+  try{
+    await img.decode();
+    const scale=Math.min(1,1280/Math.max(img.naturalWidth,img.naturalHeight));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+    return encode(canvas);
+  }finally{URL.revokeObjectURL(img.src)}
+}
+async function save(key,blob,video,remove=false,missing=false){
+  const headers=await obtenerHeadersEscrituraAdmin();
+  const name=key+(video?'.mp4':'.jpg');
+  async function upload(file,data,overwrite){
+    await check(await fetch(storage+'media/'+file,{method:'POST',headers:{
+      Authorization:headers.Authorization,apikey:headers.apikey,'Content-Type':data.type,'x-upsert':String(overwrite)
+    },body:data}));
+  }
+  const list=await videos();
+  if(!remove && list.has(key))throw Error('El espacio ya está ocupado. Actualizá.');
+  await upload(name,blob,video||!missing);
+  const rows=[{clave:'media_version_'+name,valor:Date.now().toString()}];
+  if(video||list.has(key)){
+    if(video)list.add(key);
+    else{
+      await upload(key+'.mp4',blob,true);
+      list.delete(key);
+    }
+    rows.push({clave:'lat_videos',valor:[...list].join(',')});
+  }
+  await check(await fetch(config+'?on_conflict=clave',{method:'POST',headers,
+    body:JSON.stringify(rows.map(row=>({...row,actualizado_en:new Date().toISOString()})))}));
+}
+files.onchange=()=>{
+  pending=Array.from(files.files);
+  files.value='';
+  selection();
+  statusBox.textContent=pending.length>free().length?'Elegí menos archivos o cambiá de día.':'';
+};
+day.onchange=$('refresh').onclick=()=>run(load);
+send.onclick=()=>run(async()=>{
+  const total=pending.length;
+  await load();
+  if(total>free().length)throw Error('No hay suficientes espacios. Elegí menos archivos.');
+  try{
+    for(const slot of free().slice(0,total)){
+      statusBox.textContent='Publicando '+(total-pending.length+1)+' de '+total+'…';
+      const blob=await prepare(pending[0]);
+      const current=await inspect(slot.key,await videos());
+      if(current.src)throw Error('El espacio se ocupó. Volvé a intentar.');
+      await save(slot.key,blob,blob.type==='video/mp4',false,current.missing);
+      pending.shift();
+      selection();
+    }
+    statusBox.textContent='Publicados '+total+' de '+total+'. El tablero puede tardar unos minutos.';
+  }catch(e){statusBox.textContent='Publicados '+(total-pending.length)+' de '+total+'. '+e.message}
+  await load();
+});
+verificarAccesoAdmin().then(()=>{
+  const today=new Date().toLocaleDateString('en-US',{weekday:'short',timeZone:'America/Argentina/Buenos_Aires'});
+  day.selectedIndex=Math.max(0,['Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(today));
+  document.querySelector('main').hidden=false;
+  run(load);
+});
+</script>
+</html>
