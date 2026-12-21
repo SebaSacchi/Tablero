@@ -64,7 +64,7 @@ function getLoteriasTurno(turno, fecha = new Date()) {
 
 
 const ordenTurnos = ["PREVIA", "PRIMERA", "MATUTINA", "VESPERTINA", "NOCTURNA"];
-const PANTALLAS_CON_LATERAL = [...ordenTurnos, "QUINIELA_PLUS", "LOTO_PLUS", "QUINI6", "TELEKINO"];
+const PANTALLAS_CON_LATERAL = [...ordenTurnos, "QUINIELA_PLUS", "LOTO_PLUS", "QUINI6", "TELEKINO", "BRINCO", "LOTO5"];
 
 const horariosTurnos = {
   PREVIA: { inicio: "10:15", fin: "10:45" },
@@ -1987,6 +1987,7 @@ function construirVistaLotoPlus(datos) {
 }
 
 function dibujarLotoPlus() {
+  if (extractoDisponible("LOTO_PLUS", resultadosLotoPlusCache?.fecha)) return dibujarTelekino("LOTO_PLUS");
   const { subtitulo, bannerSuperiorHTML, bannerInferiorHTML, columnas } = construirVistaLotoPlus(resultadosLotoPlusCache);
 
   const promoPreservada = capturarPromoLateralPrevia();
@@ -2164,6 +2165,7 @@ function construirVistaQuini6(datos) {
 }
 
 function dibujarQuini6() {
+  if (extractoDisponible("QUINI6", resultadosQuini6Cache?.fecha)) return dibujarTelekino("QUINI6");
   const { subtitulo, bannerSuperiorHTML, bannerInferiorHTML, columnas } = construirVistaQuini6(resultadosQuini6Cache);
 
   const promoPreservada = capturarPromoLateralPrevia();
@@ -2462,14 +2464,38 @@ function pantallaPorHora() {
 }
 
 function mostrarTelekinoFaltante(imgEl) {
+  if (!imgEl.isConnected) return;
+  const juego = imgEl.dataset.automatico;
+  if (juego) {
+    const nombre = "extracto_" + juego + ".jpg";
+    delete mediaVersiones[nombre];
+    mediaVersionesTiempo = 0;
+    if (juego === "QUINI6") return dibujarQuini6();
+    if (juego === "LOTO_PLUS") return dibujarLotoPlus();
+    if (juego === "TELEKINO") return dibujarTelekino();
+  }
   const contenedor = imgEl.closest(".tabla-telekino");
   if (contenedor) {
     contenedor.innerHTML = `<div class="qplus-sin-datos">TODAVÍA NO SE CARGÓ EL EXTRACTO DE ESTA SEMANA</div>`;
   }
 }
 
-function dibujarTelekino() {
-  const src = mediaURL(TELEKINO_FILE);
+const nombresExtractos = {
+  TELEKINO: "Telekino", QUINI6: "Quini 6", LOTO_PLUS: "Loto Plus",
+  BRINCO: "Brinco", LOTO5: "Loto 5 Plus"
+};
+function extractoDisponible(juego, fechaManual = "") {
+  const version = mediaVersiones["extracto_" + juego + ".jpg"];
+  return version && /^\d{4}-\d{2}-\d{2}_/.test(version) && version.slice(0,10) >= fechaManual;
+}
+
+function dibujarTelekino(juego = "TELEKINO") {
+  const archivo = "extracto_" + juego + ".jpg";
+  if (!pantallaDisponible(juego)) return renderQuinielaPlus();
+  const automatico = extractoDisponible(juego);
+  const src = mediaURL(automatico ? archivo : TELEKINO_FILE);
+  const fecha = automatico ? mediaVersiones[archivo].slice(0,10).split("-").reverse().join("/") : "";
+  const titulo = nombresExtractos[juego];
 
   const promoPreservada = capturarPromoLateralPrevia();
   app.innerHTML = `
@@ -2479,7 +2505,7 @@ function dibujarTelekino() {
         <div class="titulo-turno">
           <div class="linea-titulo">
             <span>EXTRACTO</span>
-            <strong>TELEKINO</strong>
+            <strong>${titulo.toUpperCase()} ${fecha}</strong>
           </div>
         </div>
         <div class="topbar-cierre"></div>
@@ -2488,11 +2514,11 @@ function dibujarTelekino() {
 
       <section class="zona-vivo">
         <aside class="panel-izquierdo">
-          ${bloqueIzquierdo("TELEKINO")}
+          ${bloqueIzquierdo(juego)}
         </aside>
 
         <section class="tabla-telekino">
-          <img src="${src}" alt="Extracto Telekino" onerror="mostrarTelekinoFaltante(this)">
+          <img src="${src}" data-automatico="${automatico ? juego : ""}" alt="Extracto ${titulo}" onerror="mostrarTelekinoFaltante(this)">
         </section>
 
         <aside class="promo-lateral">
@@ -2504,29 +2530,34 @@ function dibujarTelekino() {
   restaurarPromoLateralPrevia(promoPreservada);
 }
 
-async function renderTelekino() {
-  pantallaActual = "TELEKINO";
+async function renderTelekino(juego = "TELEKINO") {
+  pantallaActual = juego;
   limpiarCierreInterval();
 
-  dibujarTelekino();
+  dibujarTelekino(juego);
 
   await Promise.all([
     cargarUltimasCabezasSupabase(),
     cargarLatImages()
   ]);
 
-  if (pantallaActual === "TELEKINO") {
-    dibujarTelekino();
+  if (pantallaActual === juego) {
+    dibujarTelekino(juego);
     iniciarLatRotacion();
   }
 }
 
-const ORDEN_PLUS_FAMILIA = ["QUINIELA_PLUS", "LOTO_PLUS", "QUINI6", "TELEKINO"];
-const RENDER_PLUS_FAMILIA = { QUINIELA_PLUS: renderQuinielaPlus, LOTO_PLUS: renderLotoPlus, QUINI6: renderQuini6, TELEKINO: renderTelekino };
+const ORDEN_PLUS_FAMILIA = ["QUINIELA_PLUS", "LOTO_PLUS", "QUINI6", "TELEKINO", "BRINCO", "LOTO5"];
+const RENDER_PLUS_FAMILIA = { QUINIELA_PLUS: renderQuinielaPlus, LOTO_PLUS: renderLotoPlus, QUINI6: renderQuini6, TELEKINO: renderTelekino, BRINCO: () => renderTelekino("BRINCO"), LOTO5: () => renderTelekino("LOTO5") };
+
+function pantallaDisponible(id) {
+  return !["BRINCO", "LOTO5"].includes(id) || extractoDisponible(id);
+}
 
 function siguientePantallaPlusFamilia() {
   const actual = ORDEN_PLUS_FAMILIA.includes(pantallaActual) ? pantallaActual : "QUINIELA_PLUS";
-  const siguiente = ORDEN_PLUS_FAMILIA[(ORDEN_PLUS_FAMILIA.indexOf(actual) + 1) % ORDEN_PLUS_FAMILIA.length];
+  const orden = ORDEN_PLUS_FAMILIA.filter(pantallaDisponible);
+  const siguiente = orden[(orden.indexOf(actual) + 1) % orden.length];
   RENDER_PLUS_FAMILIA[siguiente]();
 }
 
@@ -2551,6 +2582,8 @@ const PANTALLAS_NAVEGABLES = [
   { id: "LOTO_PLUS", fn: () => renderLotoPlus() },
   { id: "QUINI6", fn: () => renderQuini6() },
   { id: "TELEKINO", fn: () => renderTelekino() },
+  { id: "BRINCO", fn: RENDER_PLUS_FAMILIA.BRINCO },
+  { id: "LOTO5", fn: RENDER_PLUS_FAMILIA.LOTO5 },
   { id: "CABEZAS", fn: () => renderCabezas() },
   { id: "HISTORIAL", fn: () => renderHistorial() },
   { id: "ALEATORIO", fn: () => renderAleatorio() },
@@ -2558,11 +2591,12 @@ const PANTALLAS_NAVEGABLES = [
 ];
 
 function navegarPantalla(dir) {
-  const total = PANTALLAS_NAVEGABLES.length;
-  const actual = PANTALLAS_NAVEGABLES.findIndex(p => p.id === pantallaActual);
+  const visibles = PANTALLAS_NAVEGABLES.filter(p => pantallaDisponible(p.id));
+  const total = visibles.length;
+  const actual = visibles.findIndex(p => p.id === pantallaActual);
   const idx = actual === -1 ? 0 : actual;
   const nuevo = (idx + dir + total) % total;
-  PANTALLAS_NAVEGABLES[nuevo].fn();
+  visibles[nuevo].fn();
 }
 
 let idleTimeoutId = null;
@@ -2673,8 +2707,8 @@ setInterval(() => {
   if (pantallaActual === "QUINI6") {
     renderQuini6();
   }
-  if (pantallaActual === "TELEKINO") {
-    renderTelekino();
+  if (["TELEKINO", "BRINCO", "LOTO5"].includes(pantallaActual)) {
+    renderTelekino(pantallaActual);
   }
 }, 10000);
 
