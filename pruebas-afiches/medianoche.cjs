@@ -17,6 +17,15 @@ vm.runInContext(fs.readFileSync("afiches-diarios.js","utf8")+
   section("let latImagesCargadas =", "let mediaVersionesPendiente")+
   section("function reiniciarLateral()", "function crearElementoLat("),ctx);
 const run = s=>vm.runInContext(s,ctx);
+const diarios = (fecha, manual) => Array.from(run(
+  `archivosAfiches("${fecha}", {
+    "diario_los_tres.jpg":"${fecha}_nuevo",
+    "diario_manual_los_tres.jpg":"18-12-2026_${manual}",
+    "diario_mandrakazo.jpg":"${fecha}_otro"
+  })`));
+assert.deepEqual(diarios("18-12-2026","123"),["diario_manual_los_tres.jpg","diario_mandrakazo.jpg"]);
+assert.deepEqual(diarios("18-12-2026","oculto"),["diario_mandrakazo.jpg"]);
+assert.deepEqual(diarios("19-12-2026","oculto"),["diario_los_tres.jpg","diario_mandrakazo.jpg"]);
 (async()=>{
   run('mediaVersiones={"diario_efemerides_1.jpg":"18-12-2026_a","diario_numerazo.jpg":"19-12-2026_b","diario_favoritos.jpg":"18-12-2026_f","diario_los_tres.jpg":"18-12-2026_l"}');
   const antes = await run("cargarLatImages()");

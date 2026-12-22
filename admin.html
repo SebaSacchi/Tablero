@@ -273,7 +273,7 @@
 </head>
 <body>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="afiches-diarios.js"></script>
+  <script src="afiches-diarios.js?v=2"></script>
   <script src="admin-auth.js"></script>
   <h1>ADMINISTRACIÓN DEL TABLERO</h1>
   <p style="text-align:center"><a href="carga.html" style="color:#ffe600;font-weight:700">Carga rápida desde el celular</a></p>
@@ -895,12 +895,15 @@
     }
 
     async function uploadFile(file, name, versionDiaria) {
+      const auth = name.startsWith("diario_manual_")
+        ? await obtenerHeadersEscrituraAdmin()
+        : { Authorization: `Bearer ${SUPABASE_ANON_KEY}` };
       const res = await fetch(
         `${SUPABASE_URL}/storage/v1/object/media/${name}`,
         {
           method: "POST",
           headers: {
-            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+            "Authorization": auth.Authorization,
             "apikey": SUPABASE_ANON_KEY,
             "Content-Type": file.type,
             "x-upsert": "true",
@@ -952,14 +955,14 @@
           versiones[nombre] = fila.valor;
           horas[nombre] = fila.actualizado_en;
         }
-        const nombres = archivosAfiches(fecha, versiones);
-        resumenAfiches.textContent = fecha + " · " + (nombres.length === 1
-          ? "1 afiche publicado" : nombres.length + " afiches publicados");
+        const tarjetas = afichesDelDia(fecha, versiones);
+        const cantidad = tarjetas.filter(t => !t.oculto).length;
+        resumenAfiches.textContent = fecha + " · " + cantidad + (cantidad === 1 ? " afiche publicado" : " afiches publicados");
         cargasAfiches.dataset.fecha = fecha;
-        const firma = JSON.stringify(nombres.map(n => [n, versiones[n], horas[n]]));
+        const firma = JSON.stringify(tarjetas.map(t => [t.nombre, versiones[t.nombre], horas[t.nombre]]));
         if (cargasAfiches.dataset.firma === firma && !cargasAfiches.querySelector(".fallo")) return;
-        cargasAfiches.replaceChildren(...nombres.map(nombre => {
-          const tipo = nombre.slice(7, -4);
+        cargasAfiches.dataset.firma = firma;
+        cargasAfiches.replaceChildren(...tarjetas.map(({nombre, tipo, oculto, corregido}) => {
           const tarjeta = document.createElement("div");
           tarjeta.className = "card card-pub";
           const titulo = document.createElement("h3");
@@ -976,15 +979,61 @@
             enlace.textContent = "Vista previa no disponible";
           };
           enlace.append(imagen);
-          imagen.src = enlace.href;
+          if (!oculto) imagen.src = enlace.href;
           const hora = document.createElement("small");
           hora.textContent = horas[nombre] ? new Date(horas[nombre]).toLocaleTimeString("es-AR", {
             timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
           }) + " h" : "";
-          tarjeta.append(titulo, enlace, hora);
+          const elegir = document.createElement("input");
+          elegir.type = "file";
+          elegir.accept = "image/*";
+          elegir.hidden = true;
+          const reemplazar = document.createElement("button");
+          reemplazar.type = "button";
+          reemplazar.className = "btn-elegir";
+          reemplazar.textContent = oculto ? "Volver a publicar" : "Reemplazar";
+          reemplazar.onclick = () => elegir.click();
+          const eliminar = document.createElement("button");
+          eliminar.type = "button";
+          eliminar.className = "btn-borrar-img visible";
+          eliminar.textContent = "Eliminar";
+          const aviso = document.createElement("p");
+          aviso.setAttribute("role", "status");
+          if (corregido) aviso.textContent = oculto ? "Oculto hasta mañana" : "Manual hasta mañana";
+          async function corregir(archivo) {
+            reemplazar.disabled = eliminar.disabled = true;
+            aviso.textContent = "Guardando…";
+            try {
+              const destino = "diario_manual_" + tipo + ".jpg";
+              const imagenNueva = archivo && await comprimirImagen(archivo, LAT_MAX_DIM, LAT_CALIDAD);
+              if (fecha !== fechaAfiches()) throw Error("Cambió el día. Actualizá el panel.");
+              if (archivo) {
+                await uploadFile(imagenNueva, destino, fecha + "_" + Date.now());
+              } else {
+                await actualizarVersionMedia(destino, fecha + "_oculto");
+              }
+              aviso.textContent = "Guardado";
+              await mostrarCargasAfiches();
+            } catch (error) {
+              aviso.textContent = "No se pudo guardar. " + error.message;
+            } finally {
+              reemplazar.disabled = eliminar.disabled = false;
+            }
+          }
+          elegir.onchange = () => {
+            const archivo = elegir.files[0];
+            elegir.value = "";
+            if (archivo) corregir(archivo);
+          };
+          eliminar.onclick = () => {
+            if (confirm("¿Quitar " + titulo.textContent + " del tablero por el resto de hoy?")) corregir(null);
+          };
+          tarjeta.append(titulo);
+          if (!oculto) tarjeta.append(enlace, hora);
+          tarjeta.append(aviso, elegir, reemplazar);
+          if (!oculto) tarjeta.append(eliminar);
           return tarjeta;
         }));
-        cargasAfiches.dataset.firma = firma;
       } catch (error) {
         if (!consulta.signal.aborted) resumenAfiches.textContent = "No se pudieron actualizar las cargas. Se reintentará en un minuto.";
       }

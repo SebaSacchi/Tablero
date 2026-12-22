@@ -44,10 +44,21 @@ const patronesAfiches = {
   mandrakazo: /^MANDRAKAZO_\d{2}\.png$/i
 };
 
+function afichesDelDia(fecha, versiones) {
+  const tarjetas = [];
+  for (const tipo of [...Object.keys(patronesAfiches), "efemerides_1", "efemerides_2", "efemerides_3", "numerazo"]) {
+    const manual = "diario_manual_" + tipo + ".jpg";
+    const corregido = versiones[manual]?.startsWith(fecha + "_");
+    const nombre = corregido ? manual : "diario_" + tipo + ".jpg";
+    if (versiones[nombre]?.startsWith(fecha + "_")) {
+      tarjetas.push({tipo, nombre, corregido, oculto: corregido && versiones[nombre] === fecha + "_oculto"});
+    }
+  }
+  return tarjetas;
+}
+
 function archivosAfiches(fecha, versiones) {
-  return [...Object.keys(patronesAfiches), "efemerides_1", "efemerides_2", "efemerides_3", "numerazo"]
-    .map(tipo => "diario_" + tipo + ".jpg")
-    .filter(nombre => versiones[nombre]?.startsWith(fecha + "_"));
+  return afichesDelDia(fecha, versiones).filter(t => !t.oculto).map(t => t.nombre);
 }
 
 // Solo se guarda el permiso de lectura en este navegador.
