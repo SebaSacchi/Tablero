@@ -135,8 +135,36 @@ let resultadosQuini6CacheTiempo = 0;
 let feriadosManual = new Set();
 let feriadosManualCacheTiempo = 0;
 
+function jornadaReducida(fecha) {
+  const dia = fechaISO(fecha);
+  return dia === "2026-12-24" || dia === "2026-12-31";
+}
+
+function turnosDelDia(fecha) {
+  if (fecha.getDay() === 0 || esFeriadoManual(fecha)) return [];
+  return jornadaReducida(fecha) ? ["PREVIA", "PRIMERA", "NOCTURNA"] : ordenTurnos;
+}
+
+function turnoHorario(turno, fecha) {
+  return turno === "NOCTURNA" && jornadaReducida(fecha) ? "MATUTINA" : turno;
+}
+
+// Antes del inicio de cada turno, la pantalla muestra el último día de sorteo.
+function turnosVisibles(fecha = new Date()) {
+  const hoy = turnosDelDia(fecha);
+  const anteriores = turnosDelDia(ultimoDiaSorteo(fecha));
+  const minutos = fecha.getHours() * 60 + fecha.getMinutes();
+  return ordenTurnos.filter(turno => {
+    if (!hoy.length) return anteriores.includes(turno);
+    if (!hoy.includes(turno)) return false;
+    const inicio = horariosTurnos[turnoHorario(turno, fecha)].inicio;
+    return anteriores.includes(turno) || minutos >= horaAMinutos(inicio);
+  });
+}
+
 function esFeriadoManual(fecha) {
-  return feriadosManual.has(fechaISO(fecha));
+  const dia = fechaISO(fecha);
+  return dia === "2026-12-25" || dia === "2027-01-01" || feriadosManual.has(dia);
 }
 
 async function cargarFeriadosManual() {
@@ -634,7 +662,9 @@ function limpiarCierreInterval() {
 }
 
 function calcularCuentaRegresiva(turno) {
-  const cierre = cierreTurnos[turno];
+  const fecha = new Date();
+  if (!turnosDelDia(fecha).includes(turno)) return null;
+  const cierre = cierreTurnos[turnoHorario(turno, fecha)];
   if (!cierre) return null;
 
   const ahora = new Date();
@@ -763,7 +793,7 @@ const resultadosVacioTiempo = {};
 // cada 15 s por turnos futuros o pasados era la mayor fuente de requests.
 function ttlResultadosMs(turno, fecha) {
   if (fechaISO(fecha) !== fechaISO(new Date())) return 30 * 60 * 1000;
-  const horario = horariosTurnos[turno];
+  const horario = horariosTurnos[turnoHorario(turno, fecha)];
   if (!horario) return 15000;
   const ahora = new Date();
   const minutos = ahora.getHours() * 60 + ahora.getMinutes();
@@ -858,15 +888,21 @@ function refrescarResultadosFecha(fecha) {
       if (filas === null) return;
 
       if (filas.length >= LIMITE_FILAS_DIA) {
-        await Promise.all(ordenTurnos.map(async (turno) => {
-          const filasTurno = await pedirResultadosSupabase(fecha, turno);
+        await Promise.all(turnosDelDia(fecha).map(async (turno) => {
+          let filasTurno = await pedirResultadosSupabase(fecha, turno);
+          if (jornadaReducida(fecha) && turno === "NOCTURNA" && filasTurno?.length === 0) {
+            filasTurno = await pedirResultadosSupabase(fecha, "MATUTINA");
+          }
           if (filasTurno !== null) guardarResultadosTurnoCache(turno, fecha, filasTurno);
         }));
         return;
       }
 
-      ordenTurnos.forEach((turno) => {
-        guardarResultadosTurnoCache(turno, fecha, filas.filter((fila) => fila.turno === turno));
+      // Algunas cargas conservan el nombre del turno habitual de las 15.
+      const usarMatutina = jornadaReducida(fecha) && !filas.some(fila => fila.turno === "NOCTURNA");
+      turnosDelDia(fecha).forEach((turno) => {
+        const origen = usarMatutina && turno === "NOCTURNA" ? "MATUTINA" : turno;
+        guardarResultadosTurnoCache(turno, fecha, filas.filter((fila) => fila.turno === origen));
       });
     } catch (error) {
       console.warn("Error cargando resultados desde Supabase", error);
@@ -1246,7 +1282,7 @@ function estadoTurno(turno, fecha = new Date()) {
     };
   }
 
-  const horario = horariosTurnos[turno];
+  const horario = horariosTurnos[turnoHorario(turno, fecha)];
   const minutos = fecha.getHours() * 60 + fecha.getMinutes();
   const inicio = horaAMinutos(horario.inicio);
   const fin = horaAMinutos(horario.fin);
@@ -1254,7 +1290,7 @@ function estadoTurno(turno, fecha = new Date()) {
   if (minutos < inicio) {
     const fechaRes = ultimoDiaSorteo(fecha);
     const diffDias = Math.round((fecha - fechaRes) / (1000 * 60 * 60 * 24));
-    const etiqueta = diffDias > 1 ? "SÁBADO" : "AYER";
+    const etiqueta = diffDias > 1 && fechaRes.getDay() === 6 ? "SÁBADO" : "AYER";
     return {
       clase: "estado-pendiente",
       etiqueta,
@@ -1319,12 +1355,12 @@ async function cargarUltimasCabezasSupabase() {
   // Antes de que abra el primer turno del dia no puede haber resultados de
   // hoy: se evita consultarlos y se muestran directamente los de ayer.
   const minutosAhora = hoy.getHours() * 60 + hoy.getMinutes();
-  const hoyYaEmpezo = ordenTurnos.some((turno) => {
-    const horario = horariosTurnos[turno];
+  const hoyYaEmpezo = turnosDelDia(hoy).some((turno) => {
+    const horario = horariosTurnos[turnoHorario(turno, hoy)];
     return !horario || minutosAhora >= horaAMinutos(horario.inicio) - 5;
   });
 
-  const bloques = await Promise.all(ordenTurnos.map(async (turno) => {
+  const bloques = await Promise.all(turnosVisibles(hoy).map(async (turno) => {
     const resultadoHoy = hoyYaEmpezo ? await cargarResultadosSupabase(turno, hoy) : null;
 
     if (tieneResultadosReales(resultadoHoy)) {
@@ -1539,7 +1575,7 @@ function loteriasHistorialTurno(turno, fechas, datos) {
 }
 
 function getBloquesCabezasFallback() {
-  return ordenTurnos.map((turno) => {
+  return turnosVisibles().map((turno) => {
     const fecha = ultimoDiaSorteo();
     return {
       turno,
@@ -1627,7 +1663,7 @@ function dibujarTurno(turno) {
   };
   const ahora = new Date();
   const minutosDesdeInicio = ahora.getHours() * 60 + ahora.getMinutes()
-    - horaAMinutos(horariosTurnos[turno].inicio);
+    - horaAMinutos(horariosTurnos[turnoHorario(turno, ahora)].inicio);
   const demoraAutomatica = fechaISO(estado.fechaResultados) === fechaISO(ahora)
     && ahora.getDay() !== 0 && !esFeriadoManual(ahora)
     && minutosDesdeInicio >= 20;
@@ -1693,6 +1729,7 @@ function dibujarTurno(turno) {
 }
 
 async function renderTurno(turno) {
+  if (!turnosVisibles().includes(turno)) turno = pantallaPorHora();
   pantallaActual = turno;
   const idRender = ++renderTurnoId;
 
@@ -2225,7 +2262,7 @@ async function renderQuini6() {
 
 function fechaCabezasPantalla() {
   const ahora = new Date();
-  if (ahora.getDay() === 0) return ultimoDiaSorteo(ahora);
+  if (ahora.getDay() === 0 || esFeriadoManual(ahora)) return ultimoDiaSorteo(ahora);
   const minutos = ahora.getHours() * 60 + ahora.getMinutes();
   if (minutos < horaAMinutos(horariosTurnos.PREVIA.inicio)) {
     return ultimoDiaSorteo(ahora);
@@ -2262,14 +2299,14 @@ async function renderCabezas({ mostrarCarga = true } = {}) {
 
   const encabezado = `
     <div class="planilla-celda planilla-titulo"></div>
-    ${ordenTurnos.map(t => `<div class="planilla-celda planilla-titulo">${t}</div>`).join("")}
+    ${turnosDelDia(fecha).map(t => `<div class="planilla-celda planilla-titulo">${t}</div>`).join("")}
   `;
 
   const loteriasCabezas = mendozaHabilitado ? [...loterias, "MENDOZA"] : loterias;
 
   const filas = loteriasCabezas.map(loteria => `
     <div class="planilla-celda planilla-loteria">${logoLoteria(loteria)}</div>
-    ${ordenTurnos.map(turno => `<div class="planilla-celda planilla-numero">${cabezaPlanillaDia(resultadosDia, turno, loteria)}</div>`).join("")}
+    ${turnosDelDia(fecha).map(turno => `<div class="planilla-celda planilla-numero">${cabezaPlanillaDia(resultadosDia, turno, loteria)}</div>`).join("")}
   `).join("");
 
   app.innerHTML = `
@@ -2278,7 +2315,7 @@ async function renderCabezas({ mostrarCarga = true } = {}) {
         <h1>CABEZAS DEL DÍA: <span>${fechaCabezasTexto(fecha)}</span></h1>
       </header>
       <section class="simple-body">
-        <div class="planilla-cabezas" style="grid-template-rows: 7cqh repeat(${loteriasCabezas.length}, minmax(0, 1fr));">${encabezado}${filas}</div>
+        <div class="planilla-cabezas" style="${jornadaReducida(fecha) ? "grid-template-columns: repeat(4, 1fr);" : ""}grid-template-rows: 7cqh repeat(${loteriasCabezas.length}, minmax(0, 1fr));">${encabezado}${filas}</div>
       </section>
       <footer class="footer">Teclas: 1 a 5 sorteos · 7 últimos días · 8 aleatorio · 9 Quini/Loto · 0 publicidades</footer>
     </main>
@@ -2409,8 +2446,8 @@ function renderQuini() {
 
 function enHorarioDeSorteo(fecha = new Date()) {
   const minutos = fecha.getHours() * 60 + fecha.getMinutes();
-  return ordenTurnos.some(turno => {
-    const horario = horariosTurnos[turno];
+  return turnosDelDia(fecha).some(turno => {
+    const horario = horariosTurnos[turnoHorario(turno, fecha)];
     return minutos >= horaAMinutos(horario.inicio) && minutos <= horaAMinutos(horario.fin);
   });
 }
@@ -2450,17 +2487,12 @@ async function mostrarAnuncioFull() {
   mostrarSiguiente();
 }
 
-function pantallaPorHora() {
-  const h = new Date().getHours();
-  const m = new Date().getMinutes();
-  const minutos = h * 60 + m;
-
-  if (minutos >= horaAMinutos(horariosTurnos.NOCTURNA.inicio)) return "NOCTURNA";
-  if (minutos >= horaAMinutos(horariosTurnos.VESPERTINA.inicio)) return "VESPERTINA";
-  if (minutos >= horaAMinutos(horariosTurnos.MATUTINA.inicio)) return "MATUTINA";
-  if (minutos >= horaAMinutos(horariosTurnos.PRIMERA.inicio)) return "PRIMERA";
-  if (minutos >= horaAMinutos(horariosTurnos.PREVIA.inicio)) return "PREVIA";
-  return "NOCTURNA";
+function pantallaPorHora(fecha = new Date()) {
+  const minutos = fecha.getHours() * 60 + fecha.getMinutes();
+  const iniciados = turnosDelDia(fecha).filter(turno =>
+    minutos >= horaAMinutos(horariosTurnos[turnoHorario(turno, fecha)].inicio)
+  );
+  return iniciados[iniciados.length - 1] || "NOCTURNA";
 }
 
 function mostrarTelekinoFaltante(imgEl) {
@@ -2551,6 +2583,7 @@ const ORDEN_PLUS_FAMILIA = ["QUINIELA_PLUS", "LOTO_PLUS", "QUINI6", "TELEKINO", 
 const RENDER_PLUS_FAMILIA = { QUINIELA_PLUS: renderQuinielaPlus, LOTO_PLUS: renderLotoPlus, QUINI6: renderQuini6, TELEKINO: renderTelekino, BRINCO: () => renderTelekino("BRINCO"), LOTO5: () => renderTelekino("LOTO5") };
 
 function pantallaDisponible(id) {
+  if (ordenTurnos.includes(id)) return turnosVisibles().includes(id);
   return !["BRINCO", "LOTO5"].includes(id) || extractoDisponible(id);
 }
 
@@ -2657,8 +2690,8 @@ function detectarInicioTurno() {
   const minutos = ahora.getHours() * 60 + ahora.getMinutes();
 
   let turnoVivo = null;
-  for (const turno of ordenTurnos) {
-    const horario = horariosTurnos[turno];
+  for (const turno of turnosDelDia(ahora)) {
+    const horario = horariosTurnos[turnoHorario(turno, ahora)];
     const inicio = horaAMinutos(horario.inicio);
     const fin = horaAMinutos(horario.fin);
     if (minutos >= inicio && minutos <= fin) {
@@ -3085,8 +3118,8 @@ async function revisarEnviosAutomaticosTelegram() {
 
   revisandoEnviosTelegram = true;
   try {
-    for (const turno of ordenTurnos) {
-      const inicioChequeo = horaAMinutos(horariosChequeoTelegram[turno]);
+    for (const turno of turnosDelDia(ahora)) {
+      const inicioChequeo = horaAMinutos(horariosChequeoTelegram[turnoHorario(turno, ahora)]);
       if (minutosAhora < inicioChequeo) continue;
 
       const clave = claveEnvioTelegram(turno, ahora);
