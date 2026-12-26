@@ -612,10 +612,11 @@ body {
 .pantalla:where(:has(.tabla-sorteos)) .posicion { font-size: min(11cqw, 3cqh); text-align: center; }
 .pantalla:where(:has(.tabla-sorteos)) .numero {
   font-family: Arial, sans-serif;
-  font-size: min(27cqw, 4.55cqh);
+  font-size: min(25cqw, 4.2cqh);
   text-align: center;
-  letter-spacing: .025em;
-  -webkit-text-stroke: .035em;
+  letter-spacing: .045em;
+  -webkit-text-stroke: .06em #020525;
+  paint-order: stroke fill;
 }
 .pantalla:where(:has(.tabla-sorteos)) .fila-premio:first-of-type .numero {
   font-family: inherit;
