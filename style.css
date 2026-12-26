@@ -491,6 +491,158 @@ body {
   min-height: 0;
 }
 
+/* Quiniela en TV. Las demás pantallas y las capturas conservan su formato. */
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("assets/barlow-condensed-latin-900-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+}
+
+.pantalla:where(:has(.tabla-sorteos)) {
+  --amarillo: #fff200;
+  --celeste: #00d9ff;
+  --panel: linear-gradient(110deg, #050744, #081778 55%, #050940);
+  background: #030635;
+  border-color: transparent;
+  font: italic 900 1em/1 "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.pantalla:where(:has(.tabla-sorteos)) .topbar {
+  border: 0;
+  border-bottom: .22cqh solid var(--celeste);
+  box-shadow: inset 0 -.55cqh #1435fa;
+  background:
+    linear-gradient(120deg, transparent 22%, var(--celeste) 22% 23.5%, transparent 23.5% 24%, #009aff 24% 24.5%, transparent 24.5%) left / 100% 100%,
+    linear-gradient(120deg, transparent 73%, #009aff 73% 73.5%, transparent 73.5% 74%, var(--celeste) 74% 75.5%, transparent 75.5%),
+    linear-gradient(105deg, #040433, #1015ad, #040433);
+  padding: 0 1.25cqw .45cqh;
+}
+
+.pantalla:where(:has(.tabla-sorteos)) .topbar:has(.topbar-cierre:not(:empty)) {
+  background: var(--panel);
+}
+
+.pantalla:where(:has(.tabla-sorteos)) .topbar:has(.topbar-cierre:empty) {
+  grid-template-columns: 1fr 2fr 1fr;
+}
+.pantalla:where(:has(.tabla-sorteos)) .topbar:has(.topbar-cierre:empty) .topbar-cierre { display: none; }
+
+.pantalla:where(:has(.tabla-sorteos)) :is(.topbar *, .bloque-cabezas *, .columna-loteria h2, .posicion, .numero, .resumen-plus *) {
+  text-shadow: none;
+  font-weight: 900;
+}
+
+.pantalla:where(:has(.tabla-sorteos)) .topbar-hora { font-size: 3.2cqw; color: var(--amarillo); }
+.pantalla:where(:has(.tabla-sorteos)) .fecha { font-size: 2cqw; margin: 0; }
+.pantalla:where(:has(.tabla-sorteos)) .linea-titulo span { font-size: 3.5cqw; padding-inline: .12em; }
+.pantalla:where(:has(.tabla-sorteos)) .linea-titulo strong { font-size: 2.8cqw; color: var(--amarillo); }
+.pantalla:where(:has(.tabla-sorteos)) .titulo-turno small { font-size: 1.2cqw; padding-inline: .25em; }
+.pantalla:where(:has(.tabla-sorteos)) .titulo-turno { gap: 0; line-height: .9; }
+.pantalla:where(:has(.tabla-sorteos)).estado-vivo .linea-titulo strong { color: #fff; background: #c01833; padding: 0 .2em; }
+
+.pantalla:where(:has(.tabla-sorteos)) .zona-vivo { gap: .4cqw; padding-top: .55cqh; }
+.pantalla:where(:has(.tabla-sorteos)) .panel-izquierdo {
+  grid-row: 1;
+  border: 0;
+  gap: .8cqh;
+  background: none;
+  box-shadow: none;
+}
+
+.pantalla:where(:has(.tabla-sorteos)) .bloque-cabezas {
+  container-type: size;
+  overflow: hidden;
+  grid-template-rows: auto;
+  grid-auto-rows: minmax(0, 1fr);
+  background: var(--panel);
+  border: .14cqh solid var(--celeste);
+}
+
+.pantalla:where(:has(.tabla-sorteos)) .bloque-cabezas h3 {
+  background: var(--amarillo);
+  color: #04072e;
+  clip-path: polygon(0 0, 100% 0, 96% 100%, 0 100%);
+  padding: .1em .25em;
+  font-size: min(10.8cqw, 13cqh);
+}
+
+.pantalla:where(:has(.tabla-sorteos)) .bloque-cabezas.hoy h3 { background: var(--celeste); }
+.pantalla:where(:has(.tabla-sorteos)) .cabeza-linea {
+  grid-template-columns: 1fr auto;
+  padding: 0 3cqw;
+  border-bottom: 1px solid #ffffff30;
+}
+.pantalla:where(:has(.tabla-sorteos)) .bloque-cabezas .cabeza-loteria { color: white; font-size: min(9.6cqw, 10cqh); }
+.pantalla:where(:has(.tabla-sorteos)) .bloque-cabezas .cabeza-numero { color: white; font-size: min(17cqw, 15cqh); }
+.pantalla:where(:has(.tabla-sorteos)) .bloque-cabezas:has(.cabeza-linea:nth-child(8)) .cabeza-numero {
+  font-size: min(17cqw, 13cqh);
+}
+
+.pantalla:where(:has(.tabla-sorteos)) .tabla-sorteos {
+  gap: 0;
+  border: .15cqh solid var(--celeste);
+}
+
+.pantalla:where(:has(.tabla-sorteos)) .columna-loteria {
+  container-type: size;
+  background: var(--panel);
+  grid-template-rows: 6% 9% repeat(19, minmax(0, 1fr));
+  border: 0;
+  box-shadow: none;
+}
+.pantalla:where(:has(.tabla-sorteos)) .columna-loteria + .columna-loteria { border-left: .14cqh solid var(--celeste); }
+.pantalla:where(:has(.tabla-sorteos)) .columna-loteria h2 {
+  display: grid;
+  place-items: center;
+  background: #03053780;
+  font-size: min(14cqw, 4.4cqh);
+  border-color: var(--celeste);
+  padding: 0;
+}
+
+.pantalla:where(:has(.tabla-sorteos)) .fila-premio {
+  grid-template-columns: 20% 80%;
+  padding: 0 2%;
+  gap: 0;
+  line-height: 1;
+}
+.pantalla:where(:has(.tabla-sorteos)) .posicion { font-size: min(11cqw, 3cqh); text-align: center; }
+.pantalla:where(:has(.tabla-sorteos)) .numero {
+  font-family: Arial, sans-serif;
+  font-size: min(27cqw, 4.55cqh);
+  text-align: center;
+  letter-spacing: .025em;
+  -webkit-text-stroke: .035em;
+}
+.pantalla:where(:has(.tabla-sorteos)) .fila-premio:first-of-type .numero {
+  font-family: inherit;
+  font-size: min(39cqw, 10cqh);
+  transform: scaleX(.87);
+  text-shadow: none;
+  color: var(--amarillo);
+  letter-spacing: 0;
+  -webkit-text-stroke: 0;
+}
+.pantalla:where(:has(.tabla-sorteos)) .fila-premio:nth-of-type(5n+6) {
+  background: linear-gradient(#ffffffad, #ffffffad) center top / 90% .23cqh no-repeat;
+}
+.pantalla:where(:has(.tabla-sorteos)) .marca-demorado { inset: 6% 0 0; }
+.pantalla:where(:has(.tabla-sorteos)) .promo-lateral { outline: .33cqh solid white; outline-offset: -.33cqh; }
+.pantalla:where(:has(.tabla-sorteos)) .resumen-plus {
+  grid-column: 1 / -1;
+  background: var(--panel);
+  border-color: var(--amarillo);
+}
+.pantalla:where(:has(.tabla-sorteos)) .resumen-plus-logo { padding-inline: 1.6cqw; }
+.pantalla:where(:has(.tabla-sorteos)) .resumen-plus-item { grid-template-columns: 16cqw 17cqw 1fr; border-color: #ffffff66; }
+.pantalla:where(:has(.tabla-sorteos)) .resumen-plus-juego { font-size: 1.65cqw; color: var(--amarillo); }
+.pantalla:where(:has(.tabla-sorteos)) .resumen-plus-pozo { font-size: 1.35cqw; }
+.pantalla:where(:has(.tabla-sorteos)) .resumen-plus-numeros { justify-content: space-between; gap: 0; }
+.pantalla:where(:has(.tabla-sorteos)) .resumen-plus-num { font: italic 900 1.37cqw/1 Arial, sans-serif; }
+
 .columna-qplus {
   flex: 1 1 0;
   min-height: 0;
