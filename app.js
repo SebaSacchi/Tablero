@@ -69,6 +69,7 @@ const PANTALLAS_CON_LATERAL = [...ordenTurnos, "QUINIELA_PLUS", "LOTO_PLUS", "QU
 const horariosTurnos = {
   PREVIA: { inicio: "10:15", fin: "10:45" },
   PRIMERA: { inicio: "12:00", fin: "12:30" },
+  PRIMERA_13: { inicio: "13:00", fin: "13:30" },
   MATUTINA: { inicio: "15:00", fin: "15:30" },
   VESPERTINA: { inicio: "18:00", fin: "18:30" },
   NOCTURNA: { inicio: "21:00", fin: "21:30" }
@@ -146,6 +147,7 @@ function turnosDelDia(fecha) {
 }
 
 function turnoHorario(turno, fecha) {
+  if (turno === "PRIMERA" && fechaISO(fecha) === "2026-12-31") return "PRIMERA_13";
   return turno === "NOCTURNA" && jornadaReducida(fecha) ? "MATUTINA" : turno;
 }
 
@@ -650,6 +652,7 @@ function quitarDecimales(importe) {
 const cierreTurnos = {
   PREVIA: "10:05",
   PRIMERA: "11:50",
+  PRIMERA_13: "12:50",
   MATUTINA: "14:50",
   VESPERTINA: "17:50",
   NOCTURNA: "20:50"
@@ -3030,6 +3033,7 @@ async function liberarEnvioTelegram(turno, fecha) {
 const horariosChequeoTelegram = {
   PREVIA: "10:25",
   PRIMERA: "12:15",
+  PRIMERA_13: "13:15",
   MATUTINA: "15:15",
   VESPERTINA: "18:15",
   NOCTURNA: "21:15"
