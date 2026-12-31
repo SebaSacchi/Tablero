@@ -164,6 +164,16 @@ function turnosVisibles(fecha = new Date()) {
   });
 }
 
+// La columna izquierda conserva también los turnos de ayer que hoy no se sortean.
+function turnosColumnaCabezas(fecha = new Date()) {
+  const visibles = turnosVisibles(fecha);
+  const hoy = turnosDelDia(fecha);
+  const anteriores = turnosDelDia(ultimoDiaSorteo(fecha));
+  return ordenTurnos.filter(turno =>
+    visibles.includes(turno) || (!hoy.includes(turno) && anteriores.includes(turno))
+  );
+}
+
 function esFeriadoManual(fecha) {
   const dia = fechaISO(fecha);
   return dia === "2026-12-25" || dia === "2027-01-01" || feriadosManual.has(dia);
@@ -1363,8 +1373,8 @@ async function cargarUltimasCabezasSupabase() {
     return !horario || minutosAhora >= horaAMinutos(horario.inicio) - 5;
   });
 
-  const bloques = await Promise.all(turnosVisibles(hoy).map(async (turno) => {
-    const resultadoHoy = hoyYaEmpezo ? await cargarResultadosSupabase(turno, hoy) : null;
+  const bloques = await Promise.all(turnosColumnaCabezas(hoy).map(async (turno) => {
+    const resultadoHoy = hoyYaEmpezo && turnosDelDia(hoy).includes(turno) ? await cargarResultadosSupabase(turno, hoy) : null;
 
     if (tieneResultadosReales(resultadoHoy)) {
       return {
@@ -1578,7 +1588,7 @@ function loteriasHistorialTurno(turno, fechas, datos) {
 }
 
 function getBloquesCabezasFallback() {
-  return turnosVisibles().map((turno) => {
+  return turnosColumnaCabezas().map((turno) => {
     const fecha = ultimoDiaSorteo();
     return {
       turno,
